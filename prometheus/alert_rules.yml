@@ -1,0 +1,29 @@
+groups:
+  - name: target-availability
+    rules:
+      - alert: PrometheusTargetDown
+        expr: up{job="prometheus"} == 0
+        for: 1m
+        labels:
+          severity: critical
+        annotations:
+          summary: Prometheus target is down
+          description: "Prometheus target {{ $labels.instance }} has been unreachable for more than 1 minute."
+
+      - alert: FlaskApplicationDown
+        expr: up{job="flask-app"} == 0
+        for: 1m
+        labels:
+          severity: critical
+        annotations:
+          summary: Flask application is down
+          description: "Flask target {{ $labels.instance }} has been unreachable for more than 1 minute."
+
+      - alert: NodeExporterDown
+        expr: up{job="node-exporter"} == 0
+        for: 1m
+        labels:
+          severity: warning
+        annotations:
+          summary: Node Exporter is down
+          description: "Node Exporter target {{ $labels.instance }} has been unreachable for more than 1 minute."

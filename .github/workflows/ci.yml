@@ -1,0 +1,83 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    env:
+      SMTP_SMARTHOST: mail.example.invalid:587
+      SMTP_FROM: ci-alerts@example.invalid
+      SMTP_TO: ci-recipient@example.invalid
+      SMTP_USERNAME: ci-dummy-user
+      SMTP_PASSWORD: ci-dummy-password
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Validate Docker Compose
+        run: docker compose config --quiet
+
+      - name: Validate Prometheus configuration and rules
+        run: |
+          docker run --rm \
+            --volume "$PWD/prometheus:/etc/prometheus:ro" \
+            --entrypoint /bin/promtool \
+            prom/prometheus:v2.55.1 \
+            check config /etc/prometheus/prometheus.yml
+          docker run --rm \
+            --volume "$PWD/prometheus:/etc/prometheus:ro" \
+            --entrypoint /bin/promtool \
+            prom/prometheus:v2.55.1 \
+            check rules /etc/prometheus/alert_rules.yml
+
+      - name: Validate rendered Alertmanager configuration
+        run: |
+          container_id="$(docker compose run --detach --no-deps alertmanager)"
+          cleanup() {
+            docker rm --force "$container_id" >/dev/null 2>&1 || true
+          }
+          trap cleanup EXIT
+
+          for attempt in $(seq 1 20); do
+            state="$(docker inspect --format '{{.State.Status}}' "$container_id" 2>/dev/null || true)"
+            if [ "$state" = running ]; then
+              break
+            fi
+            if [ "$state" = exited ] || [ "$state" = dead ]; then
+              docker logs "$container_id"
+              exit 1
+            fi
+            sleep 1
+          done
+
+          if [ "$state" != running ]; then
+            docker logs "$container_id"
+            exit 1
+          fi
+
+          docker exec "$container_id" /bin/amtool check-config /tmp/alertmanager.yml
+
+      - name: Build Flask image
+        run: docker build --tag observability-platform-flask:ci ./app
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Run existing Python tests
+        run: |
+          if find . -type f -name 'test_*.py' \
+            -not -path './.git/*' -print -quit | grep -q .; then
+            python -m pip install --requirement app/requirements.txt
+            python -m unittest discover --verbose
+          else
+            echo "No Python unittest files found; skipping."
+          fi
