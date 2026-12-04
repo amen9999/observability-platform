@@ -5,6 +5,8 @@ services:
     container_name: grafana
     ports:
       - "3000:3000"
+    volumes:
+      - grafana-data:/var/lib/grafana
     restart: unless-stopped
 
   prometheus:
@@ -15,6 +17,7 @@ services:
     volumes:
       - ./prometheus/prometheus.yml:/etc/prometheus/prometheus.yml
       - ./prometheus/alert_rules.yml:/etc/prometheus/alert_rules.yml
+      - prometheus-data:/prometheus
     restart: unless-stopped
 
   alertmanager:
@@ -24,6 +27,7 @@ services:
       - "9093:9093"
     volumes:
       - ./alertmanager/config.yml:/etc/alertmanager/config.yml
+      - alertmanager-data:/alertmanager
     environment:
       SMTP_SMARTHOST: ${SMTP_SMARTHOST:-localhost:1025}
       SMTP_FROM: ${SMTP_FROM:-alerts@example.invalid}
@@ -107,6 +111,7 @@ services:
       - "3100:3100"
     volumes:
       - ./loki/config.yml:/etc/loki/config.yml
+      - loki-data:/loki
     command: -config.file=/etc/loki/config.yml
     restart: unless-stopped
 
@@ -116,15 +121,34 @@ services:
     volumes:
       - ./promtail/config.yml:/etc/promtail/config.yml
       - ./app/logs:/var/log/flask
+      - promtail-positions:/var/lib/promtail
     command:
       - -config.file=/etc/promtail/config.yml
     restart: unless-stopped
 
   flask-app:
+    image: ${FLASK_IMAGE:-observability-platform-flask:local}
     build: ./app
     container_name: flask-app
     ports:
       - "5000:5000"
     volumes:
       - ./app/logs:/app/logs
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - "from urllib.request import urlopen; urlopen('http://127.0.0.1:5000/health', timeout=3)"
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
     restart: unless-stopped
+
+volumes:
+  alertmanager-data:
+  grafana-data:
+  loki-data:
+  prometheus-data:
+  promtail-positions:

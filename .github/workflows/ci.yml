@@ -4,12 +4,11 @@ on:
   push:
   pull_request:
 
-permissions:
-  contents: read
-
 jobs:
   validate:
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
     env:
       SMTP_SMARTHOST: mail.example.invalid:587
       SMTP_FROM: ci-alerts@example.invalid
@@ -81,3 +80,183 @@ jobs:
           else
             echo "No Python unittest files found; skipping."
           fi
+
+  deploy:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    needs: validate
+    runs-on: ubuntu-latest
+    concurrency:
+      group: observability-platform-ec2-deploy
+      cancel-in-progress: false
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      AWS_REGION: us-east-1
+      FLASK_IMAGE: 552595042236.dkr.ecr.us-east-1.amazonaws.com/observability-platform-flask:${{ github.sha }}
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Configure AWS credentials with OIDC
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: arn:aws:iam::552595042236:role/GitHubActionsObservabilityDeployRole
+          aws-region: ${{ env.AWS_REGION }}
+
+      - name: Log in to Amazon ECR
+        uses: aws-actions/amazon-ecr-login@v2
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Build and publish Flask image
+        uses: docker/build-push-action@v6
+        with:
+          context: ./app
+          file: ./app/Dockerfile
+          push: true
+          tags: ${{ env.FLASK_IMAGE }}
+
+      - name: Deploy image through Systems Manager
+        env:
+          DEPLOY_SHA: ${{ github.sha }}
+        run: |
+          case "$DEPLOY_SHA" in
+            ''|*[!0-9a-f]*)
+              echo "Invalid deployment commit SHA."
+              exit 1
+              ;;
+          esac
+
+          remote_script="$(mktemp)"
+          parameters_file="$(mktemp)"
+          trap 'rm -f "$remote_script" "$parameters_file"' EXIT
+
+          {
+            printf "DEPLOY_SHA='%s'\n" "$DEPLOY_SHA"
+            printf "FLASK_IMAGE='%s'\n" "$FLASK_IMAGE"
+            cat <<'REMOTE'
+          set -eu
+          PROJECT_DIR='/opt/observability-platform'
+          REPOSITORY_URL='https://github.com/amen9999/observability-platform.git'
+
+          if [ "$(id -u)" -ne 0 ]; then
+            echo "ERROR: SSM deployment command requires root."
+            exit 1
+          fi
+
+          if ! command -v git >/dev/null 2>&1; then
+            if command -v apt-get >/dev/null 2>&1; then
+              apt-get update -qq
+              DEBIAN_FRONTEND=noninteractive apt-get install -y -qq git
+            elif command -v dnf >/dev/null 2>&1; then
+              dnf install -y -q git
+            elif command -v yum >/dev/null 2>&1; then
+              yum install -y -q git
+            else
+              echo "ERROR: git is missing and no supported package manager was found."
+              exit 1
+            fi
+          fi
+
+          if [ -L "$PROJECT_DIR" ]; then
+            echo "ERROR: project path must not be a symbolic link."
+            exit 1
+          fi
+
+          if ! git -C "$PROJECT_DIR" rev-parse --is-inside-work-tree >/dev/null 2>&1; then
+            if [ ! -d "$PROJECT_DIR" ] || [ ! -f "$PROJECT_DIR/.env" ] || [ -L "$PROJECT_DIR/.env" ]; then
+              echo "ERROR: first deployment requires /opt/observability-platform/.env to be provisioned as a regular file."
+              exit 1
+            fi
+            unexpected_entry="$(find "$PROJECT_DIR" -mindepth 1 -maxdepth 1 ! -name .env ! -name logs -print -quit)"
+            if [ -n "$unexpected_entry" ]; then
+              echo "ERROR: project path contains unexpected pre-existing entries."
+              exit 1
+            fi
+            if [ -e "$PROJECT_DIR/logs" ] || [ -L "$PROJECT_DIR/logs" ]; then
+              if [ -L "$PROJECT_DIR/logs" ] || [ ! -d "$PROJECT_DIR/logs" ] ||
+                [ -n "$(find "$PROJECT_DIR/logs" -mindepth 1 -print -quit)" ]; then
+                echo "ERROR: pre-existing logs must be an empty directory."
+                exit 1
+              fi
+            fi
+            git -c init.defaultBranch=main init -q "$PROJECT_DIR"
+            git -C "$PROJECT_DIR" remote add origin "$REPOSITORY_URL"
+          fi
+
+          cd "$PROJECT_DIR"
+          git fetch --no-tags origin main
+          if ! git merge-base --is-ancestor "$DEPLOY_SHA" origin/main; then
+            echo "ERROR: requested deployment commit is not on the fetched main branch."
+            exit 1
+          fi
+          if [ ! -f .env ] || [ -L .env ] ||
+            git ls-files --error-unmatch -- .env >/dev/null 2>&1; then
+            echo "ERROR: refusing to check out a deployment without a regular, untracked .env file."
+            exit 1
+          fi
+          if git ls-tree -r --name-only "$DEPLOY_SHA" -- .env | grep -Fxq .env; then
+            echo "ERROR: refusing to deploy a commit that tracks .env."
+            exit 1
+          fi
+          if [ -n "$(git status --porcelain --untracked-files=no)" ]; then
+            echo "ERROR: tracked project files have local changes; refusing to check out the deployment commit."
+            exit 1
+          fi
+          git checkout --detach "$DEPLOY_SHA"
+          export DEPLOY_SHA FLASK_IMAGE
+          exec sh .github/scripts/deploy-ec2.sh
+          REMOTE
+          } > "$remote_script"
+
+          jq -n --rawfile script "$remote_script" \
+            '{commands: [$script]}' > "$parameters_file"
+
+          command_id="$(aws ssm send-command \
+            --instance-ids i-0671ef97a6ec85027 \
+            --document-name AWS-RunShellScript \
+            --comment "Deploy observability-platform ${DEPLOY_SHA}" \
+            --timeout-seconds 900 \
+            --parameters "file://${parameters_file}" \
+            --query 'Command.CommandId' \
+            --output text)"
+
+          for attempt in $(seq 1 90); do
+            status="$(aws ssm get-command-invocation \
+              --command-id "$command_id" \
+              --instance-id i-0671ef97a6ec85027 \
+              --query 'Status' \
+              --output text 2>/dev/null || true)"
+
+            case "$status" in
+              Success)
+                aws ssm get-command-invocation \
+                  --command-id "$command_id" \
+                  --instance-id i-0671ef97a6ec85027 \
+                  --query 'StandardOutputContent' \
+                  --output text
+                exit 0
+                ;;
+              Failed|TimedOut|Cancelled|Cancelling)
+                aws ssm get-command-invocation \
+                  --command-id "$command_id" \
+                  --instance-id i-0671ef97a6ec85027 \
+                  --query 'StandardOutputContent' \
+                  --output text || true
+                aws ssm get-command-invocation \
+                  --command-id "$command_id" \
+                  --instance-id i-0671ef97a6ec85027 \
+                  --query 'StandardErrorContent' \
+                  --output text || true
+                echo "EC2 deployment failed with SSM status: ${status}"
+                exit 1
+                ;;
+            esac
+            sleep 10
+          done
+
+          echo "Timed out waiting for the EC2 SSM deployment command."
+          exit 1
