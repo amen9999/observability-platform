@@ -6,7 +6,7 @@ The project combines infrastructure monitoring, application metrics, centralized
 
 ## Architecture
 
-![Observability Platform Architecture](images/arch.jpeg)
+<img width="1376" height="768" alt="arch" src="https://github.com/user-attachments/assets/b917a041-f032-4e26-943c-24997d85eb9f" />
 
 ### Platform Components
 
