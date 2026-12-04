@@ -6,7 +6,7 @@ The project combines infrastructure monitoring, application metrics, centralized
 
 ## Architecture
 
-![Observability Platform Architecture](https://github.com/user-attachments/assets/4c56e4b9-5336-4535-b8ec-787c212b59ce)
+![Observability Platform Architecture](images/arch.jpeg)
 
 ### Platform Components
 
@@ -22,7 +22,7 @@ The project combines infrastructure monitoring, application metrics, centralized
 
 | Category | Technologies |
 |---|---|
-| Application | Python, Flask, Gunicorn |
+| Application | Python, Flask |
 | Containers | Docker, Docker Compose |
 | Monitoring | Prometheus, Node Exporter |
 | Visualization | Grafana |
@@ -141,56 +141,6 @@ docker compose down
 
 These URLs are for local deployment. Production monitoring services are not intended to be publicly exposed.
 
-## Screenshots
-
-### Monitoring Dashboards
-
-**Grafana System Dashboard**
-
-![Grafana System Dashboard](screenshots/01-grafana-system-dashboard.png)
-
-**Flask Monitoring Dashboard**
-
-![Flask Monitoring Dashboard](screenshots/02-flask-monitoring-dashboard.png)
-
-**Prometheus Targets**
-
-![Prometheus Targets](screenshots/03-prometheus-targets.png)
-
-**Loki Logs**
-
-![Loki Logs](screenshots/04-loki-logs.png)
-
-### Production Deployment and Alerting
-
-**GitHub Actions CI/CD Success**
-
-![GitHub Actions Success](screenshots/05-github-actions-success.png)
-
-**EC2 Containers**
-
-![EC2 Containers](screenshots/06-ec2-containers.png)
-
-**Flask Production Health Check**
-
-![Flask Health](screenshots/07-flask-health.png)
-
-**Alertmanager Status**
-
-![Alertmanager Status](screenshots/08-alertmanager-status.png)
-
-**Production Firing Email**
-
-![Firing Email](screenshots/09-email-firing-alert.png)
-
-**Production Resolved Email**
-
-![Resolved Email](screenshots/10-email-resolved-alert.png)
-
-**Automatic Production Deployment**
-
-![Automatic Deployment](screenshots/11-automatic-deployment.png)
-
 ## Security and Reliability
 
 - GitHub Actions authenticates to AWS through OIDC.
@@ -201,6 +151,4 @@ These URLs are for local deployment. Production monitoring services are not inte
 - Deployment health checks help detect failed releases.
 - Rollback logic restores the previous Flask image when an update fails.
 
-## Repository
 
-GitHub: https://github.com/amen9999/observability-platform
