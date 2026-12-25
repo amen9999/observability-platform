@@ -27,3 +27,26 @@ groups:
         annotations:
           summary: Node Exporter is down
           description: "Node Exporter target {{ $labels.instance }} has been unreachable for more than 1 minute."
+
+  - name: host-resources
+    rules:
+      - alert: HighCpuUsage
+        expr: 100 * (1 - avg by (job, instance) (rate(node_cpu_seconds_total{mode="idle"}[5m]))) > 85
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: High CPU usage on the host
+          description: "CPU usage on {{ $labels.instance }} has stayed above 85% for more than 5 minutes (now {{ printf \"%.0f\" $value }}%)."
+
+      # Read-only and in-memory filesystems are ignored: they never need cleaning up.
+      - alert: DiskAlmostFull
+        expr: |
+          100 * node_filesystem_avail_bytes{fstype!~"tmpfs|ramfs"} / node_filesystem_size_bytes < 10
+          and node_filesystem_readonly == 0
+        for: 5m
+        labels:
+          severity: critical
+        annotations:
+          summary: Disk almost full on the host
+          description: "Only {{ printf \"%.1f\" $value }}% of {{ $labels.mountpoint }} is free on {{ $labels.instance }}."
