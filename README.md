@@ -84,11 +84,10 @@ Stop the platform with `docker compose down`.
 The CI runs the same tests on every push:
 
 ```bash
-# Application, from the app/ folder
-pip install -r requirements.txt
-python -m unittest --verbose test_app
+# Application, inside the image built by the quick start
+docker run --rm -v "$PWD/app/test_app.py:/app/test_app.py:ro" observability-platform-flask:local python -m unittest --verbose test_app
 
-# Alert rules, from the root of the repository
+# Alert rules
 docker run --rm -v "$PWD/prometheus:/rules:ro" --entrypoint promtool prom/prometheus test rules /rules/alert_rules_test.yml
 ```
 
