@@ -8,7 +8,7 @@
 Metrics, logs and email alerts for a Flask application and its host, in one Docker Compose stack.
 GitHub Actions deploys the application to Amazon EC2 on every push to `main`.
 
-- **Metrics:** Prometheus collects the application and host metrics.
+- **Metrics:** Prometheus collects the application metrics, and the CPU and memory of the host.
 - **Logs:** Promtail sends the application logs to Loki.
 - **Dashboards as code:** Grafana starts with its data sources and dashboards already in place.
 - **Alerts:** Alertmanager sends an email when a target is down, and another when it is back.
@@ -22,7 +22,8 @@ GitHub Actions deploys the application to Amazon EC2 on every push to `main`.
   <img src="docs/images/architecture-light.svg" alt="GitHub Actions validates, builds and deploys the Flask image to EC2. Prometheus collects metrics, Promtail and Loki collect logs, Grafana shows both, and Alertmanager sends emails.">
 </picture>
 
-Arrows show where the data goes.
+In GitHub Actions, the arrows show the order of the steps. In the stack, they show where the data goes.
+Prometheus also collects its own metrics.
 
 ## Screenshots
 
@@ -71,7 +72,7 @@ Stop the platform with `docker compose down`.
 | Alert | Severity | Fires when |
 |---|---|---|
 | `FlaskApplicationDown` | critical | the application has been unreachable for 1 minute |
-| `PrometheusTargetDown` | critical | Prometheus has been unreachable for 1 minute |
+| `PrometheusTargetDown` | critical | Prometheus has failed to read its own metrics for 1 minute |
 | `NodeExporterDown` | warning | Node Exporter has been unreachable for 1 minute |
 
 ## Deployment
