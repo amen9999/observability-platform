@@ -100,8 +100,3 @@ Flask container once the stack is running.
 ├── promtail/             # Log collection
 └── docker-compose.yml
 ```
-
-## Credits
-
-The host dashboard is [Node Exporter Full](https://github.com/rfmoz/grafana-dashboards) by rfmoz, under the
-Apache 2.0 license.
