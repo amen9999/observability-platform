@@ -1,155 +1,107 @@
 # Centralized Observability Platform
 
-A production-oriented observability platform built with Docker Compose, Prometheus, Grafana, Loki, Promtail, Alertmanager and Flask.
+[![CI](https://github.com/amen9999/observability-platform/actions/workflows/ci.yml/badge.svg)](https://github.com/amen9999/observability-platform/actions/workflows/ci.yml)
+![Prometheus](https://img.shields.io/badge/Prometheus-E6522C?logo=prometheus&logoColor=white)
+![Grafana](https://img.shields.io/badge/Grafana-F46800?logo=grafana&logoColor=white)
+![Docker Compose](https://img.shields.io/badge/Docker_Compose-2496ED?logo=docker&logoColor=white)
 
-The project combines infrastructure monitoring, application metrics, centralized logging, alert notifications and an automated AWS deployment pipeline using GitHub Actions.
+Metrics, logs and email alerts for a Flask application and its host, in one Docker Compose stack.
+GitHub Actions deploys the application to Amazon EC2 on every push to `main`.
+
+- **Metrics:** Prometheus collects the application and host metrics.
+- **Logs:** Promtail sends the application logs to Loki.
+- **Dashboards as code:** Grafana starts with its data sources and dashboards already in place.
+- **Alerts:** Alertmanager sends an email when a target is down, and another when it is back.
+- **Safe deployments:** each image is tagged with its commit, and a failed health check restores the previous one.
+- **No stored AWS keys:** the pipeline signs in with OIDC and deploys through Systems Manager, without SSH.
 
 ## Architecture
 
-<img width="1376" height="768" alt="Architecture " src="https://github.com/user-attachments/assets/1637669a-bdc7-46d5-8b82-8d580e7b4b9c" />
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/architecture-dark.svg">
+  <img src="docs/images/architecture-light.svg" alt="GitHub Actions validates, builds and deploys the Flask image to EC2. Prometheus collects metrics, Promtail and Loki collect logs, Grafana shows both, and Alertmanager sends emails.">
+</picture>
 
+Arrows show where the data goes.
 
-### Platform Components
+## Screenshots
 
-- **Flask:** Application exposing health and Prometheus metrics endpoints.
-- **Prometheus:** Collects application and infrastructure metrics.
-- **Node Exporter:** Exposes host-level infrastructure metrics.
-- **Grafana:** Monitoring dashboards and log exploration.
-- **Loki:** Centralized log storage and querying.
-- **Promtail:** Collects and forwards Flask application logs to Loki.
-- **Alertmanager:** Handles alert notifications, including firing and resolved email notifications.
+**Flask dashboard:** requests and application logs on one page.
 
-## Technology Stack
+![Grafana dashboard with the total number of requests, the requests per second and the application logs](screenshots/02-flask-monitoring-dashboard.png)
 
-| Category | Technologies |
+| Host metrics | Log search in Loki |
 |---|---|
-| Application | Python, Flask |
-| Containers | Docker, Docker Compose |
-| Monitoring | Prometheus, Node Exporter |
-| Visualization | Grafana |
-| Logging | Loki, Promtail |
-| Alerting | Prometheus Alert Rules, Alertmanager |
-| CI/CD | GitHub Actions |
-| Container Registry | Amazon ECR |
-| Cloud Infrastructure | AWS EC2, IAM, Systems Manager |
-| Authentication | GitHub Actions OIDC |
+| ![Node Exporter Full dashboard in Grafana](screenshots/01-grafana-system-dashboard.png) | ![Flask logs in Grafana Explore](screenshots/04-loki-logs.png) |
 
-## Features
+**Email alerts:** a test alert sent from EC2, firing then resolved.
 
-### Infrastructure Monitoring
+| Firing | Resolved |
+|---|---|
+| ![Email for a firing alert](screenshots/09-email-firing-alert.png) | ![Email for a resolved alert](screenshots/10-email-resolved-alert.png) |
 
-- CPU usage
-- Memory usage
-- Disk usage
-- Network traffic
-- Host metrics through Node Exporter
+More in [`screenshots/`](screenshots).
 
-### Application Monitoring
+## Quick start
 
-- Flask health endpoint: `/health`
-- Prometheus metrics endpoint: `/metrics`
-- Total HTTP requests
-- Requests per second
-- Application health monitoring
-
-### Centralized Logging
-
-- Flask application log collection
-- Promtail log forwarding
-- Loki centralized log storage
-- Log exploration through Grafana
-
-### Alerting and Email Notifications
-
-Prometheus evaluates configured alert rules and forwards alerts to Alertmanager.
-
-Configured alerts:
-
-- `PrometheusTargetDown` — critical
-- `FlaskApplicationDown` — critical
-- `NodeExporterDown` — warning
-
-Alertmanager supports:
-- Email notifications through Gmail SMTP
-- Firing alert notifications
-- Resolved alert notifications
-- TLS-enabled SMTP delivery
-
-### Automated CI/CD Deployment
-
-GitHub Actions automates the application deployment process whenever changes are pushed to the `main` branch.
-
-Deployment workflow:
-
-1. Validate Docker Compose and monitoring configurations.
-2. Build the Flask Docker image.
-3. Push the image to Amazon ECR, tagged with the Git commit SHA.
-4. Authenticate to AWS using GitHub Actions OIDC.
-5. Send deployment commands through AWS Systems Manager.
-6. Pull and deploy the new image on EC2.
-7. Perform application health checks.
-8. Roll back to the previous Flask image if deployment health checks fail.
-
-The deployment process uses IAM roles and OIDC rather than long-lived AWS access keys stored in GitHub Secrets.
-
-## AWS Deployment Architecture
-
-Production deployment uses:
-
-- **Amazon EC2:** Runs the Docker Compose observability platform.
-- **Amazon ECR:** Stores versioned Flask application images.
-- **IAM:** Controls deployment and image-pull permissions.
-- **GitHub Actions OIDC:** Provides temporary AWS credentials.
-- **AWS Systems Manager:** Executes deployment commands without requiring SSH access.
-
-Production configuration and SMTP credentials are stored on the EC2 instance and are not committed to the repository.
-
-## Quick Start — Local Deployment
-
-### Prerequisites
-
-- Docker
-- Docker Compose
-
-### Start the platform
+Requires Docker with Docker Compose.
 
 ```bash
+git clone https://github.com/amen9999/observability-platform.git
+cd observability-platform
 docker compose up -d --build
 ```
 
-### Check running services
-
-```bash
-docker compose ps
-```
-
-### Stop the platform
-
-```bash
-docker compose down
-```
-
-## Services
-
-| Service | Local URL |
+| Service | URL |
 |---|---|
-| Grafana | http://localhost:3000 |
+| Grafana (`admin` / `admin`, to change at first login) | http://localhost:3000 |
+| Flask application | http://localhost:5000 |
 | Prometheus | http://localhost:9090 |
-| Flask Application | http://localhost:5000 |
-| Loki | http://localhost:3100 |
 | Alertmanager | http://localhost:9093 |
+| Loki | http://localhost:3100 |
 | Node Exporter | http://localhost:9100 |
 
-These URLs are for local deployment. Production monitoring services are not intended to be publicly exposed.
+Email alerts are off by default. To receive them, copy `.env.example` to `.env`, fill in your SMTP settings and
+run `docker compose up -d` again.
 
-## Security and Reliability
+Stop the platform with `docker compose down`.
 
-- GitHub Actions authenticates to AWS through OIDC.
-- IAM permissions restrict deployment and ECR access.
-- AWS Systems Manager is used instead of SSH deployment.
-- SMTP credentials are kept outside version control.
-- Persistent Docker volumes preserve monitoring data.
-- Deployment health checks help detect failed releases.
-- Rollback logic restores the previous Flask image when an update fails.
+## Alerts
 
+| Alert | Severity | Fires when |
+|---|---|---|
+| `FlaskApplicationDown` | critical | the application has been unreachable for 1 minute |
+| `PrometheusTargetDown` | critical | Prometheus has been unreachable for 1 minute |
+| `NodeExporterDown` | warning | Node Exporter has been unreachable for 1 minute |
 
+## Deployment
+
+1. Check the Compose file, the Prometheus configuration and rules, and the Alertmanager configuration.
+2. Build the Flask image and push it to Amazon ECR, tagged with the commit SHA.
+3. Send the deployment command to EC2 through Systems Manager.
+4. Start the new image and wait for its health check.
+5. If the health check fails, restore the previous image and mark the deployment as failed.
+
+The SMTP settings stay in a `.env` file on the server and are never committed. The pipeline updates only the
+Flask container once the stack is running.
+
+## Repository layout
+
+```text
+.
+├── .github/              # CI/CD workflow and EC2 deployment script
+├── alertmanager/         # Email routing
+├── app/                  # Flask application and its Dockerfile
+├── grafana/
+│   ├── dashboards/       # Dashboards in JSON
+│   └── provisioning/     # Data sources and dashboard loading
+├── loki/                 # Log storage
+├── prometheus/           # Scrape targets and alert rules
+├── promtail/             # Log collection
+└── docker-compose.yml
+```
+
+## Credits
+
+The host dashboard is [Node Exporter Full](https://github.com/rfmoz/grafana-dashboards) by rfmoz, under the
+Apache 2.0 license.
