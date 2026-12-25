@@ -1,5 +1,6 @@
 from flask import Flask
 import logging
+import os
 
 from prometheus_client import Counter
 from prometheus_client import generate_latest
@@ -12,6 +13,7 @@ REQUEST_COUNT = Counter(
     'Total HTTP Requests'
 )
 
+os.makedirs('logs', exist_ok=True)
 logging.basicConfig(
     filename='logs/application.log',
     level=logging.INFO,

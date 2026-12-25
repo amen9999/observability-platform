@@ -1,0 +1,73 @@
+# Run with: promtool test rules alert_rules_test.yml
+rule_files:
+  - alert_rules.yml
+
+evaluation_interval: 1m
+
+tests:
+  - name: An unreachable application fires after 1 minute
+    interval: 1m
+    input_series:
+      - series: up{job="flask-app", instance="flask-app:5000"}
+        values: 1 1 0 0 0
+    alert_rule_test:
+      - eval_time: 2m
+        alertname: FlaskApplicationDown
+      - eval_time: 3m
+        alertname: FlaskApplicationDown
+        exp_alerts:
+          - exp_labels: {severity: critical, job: flask-app, instance: "flask-app:5000"}
+            exp_annotations:
+              summary: Flask application is down
+              description: Flask target flask-app:5000 has been unreachable for more than 1 minute.
+
+  - name: A busy CPU fires, a half-idle one does not
+    interval: 1m
+    input_series:
+      # Idle seconds gained per minute: 3 of 60 (95% busy) and 30 of 60 (50% busy)
+      - series: node_cpu_seconds_total{job="node-exporter", instance="busy:9100", cpu="0", mode="idle"}
+        values: 0+3x20
+      - series: node_cpu_seconds_total{job="node-exporter", instance="calm:9100", cpu="0", mode="idle"}
+        values: 0+30x20
+    alert_rule_test:
+      - eval_time: 4m
+        alertname: HighCpuUsage
+      - eval_time: 15m
+        alertname: HighCpuUsage
+        exp_alerts:
+          - exp_labels: {severity: warning, job: node-exporter, instance: "busy:9100"}
+            exp_annotations:
+              summary: High CPU usage on the host
+              description: CPU usage on busy:9100 has stayed above 85% for more than 5 minutes (now 95%).
+
+  - name: Only a writable disk with less than 10% free fires
+    interval: 1m
+    input_series:
+      - series: node_filesystem_avail_bytes{job="node-exporter", instance="host:9100", device="/dev/sda1", fstype="ext4", mountpoint="/"}
+        values: 5x20
+      - series: node_filesystem_size_bytes{job="node-exporter", instance="host:9100", device="/dev/sda1", fstype="ext4", mountpoint="/"}
+        values: 100x20
+      - series: node_filesystem_readonly{job="node-exporter", instance="host:9100", device="/dev/sda1", fstype="ext4", mountpoint="/"}
+        values: 0x20
+      - series: node_filesystem_avail_bytes{job="node-exporter", instance="host:9100", device="/dev/sdb1", fstype="ext4", mountpoint="/data"}
+        values: 50x20
+      - series: node_filesystem_size_bytes{job="node-exporter", instance="host:9100", device="/dev/sdb1", fstype="ext4", mountpoint="/data"}
+        values: 100x20
+      - series: node_filesystem_readonly{job="node-exporter", instance="host:9100", device="/dev/sdb1", fstype="ext4", mountpoint="/data"}
+        values: 0x20
+      - series: node_filesystem_avail_bytes{job="node-exporter", instance="host:9100", device="/dev/loop0", fstype="squashfs", mountpoint="/snap/core"}
+        values: 0x20
+      - series: node_filesystem_size_bytes{job="node-exporter", instance="host:9100", device="/dev/loop0", fstype="squashfs", mountpoint="/snap/core"}
+        values: 100x20
+      - series: node_filesystem_readonly{job="node-exporter", instance="host:9100", device="/dev/loop0", fstype="squashfs", mountpoint="/snap/core"}
+        values: 1x20
+    alert_rule_test:
+      - eval_time: 4m
+        alertname: DiskAlmostFull
+      - eval_time: 6m
+        alertname: DiskAlmostFull
+        exp_alerts:
+          - exp_labels: {severity: critical, job: node-exporter, instance: "host:9100", device: /dev/sda1, fstype: ext4, mountpoint: /}
+            exp_annotations:
+              summary: Disk almost full on the host
+              description: Only 5.0% of / is free on host:9100.

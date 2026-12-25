@@ -1,0 +1,21 @@
+// Finds the log files written by the Flask application.
+local.file_match "flask" {
+  path_targets = [{
+    __path__ = "/var/log/flask/*.log",
+    job      = "flask",
+    app      = "flask-app",
+  }]
+}
+
+// Reads new lines as they arrive and remembers its position after a restart.
+loki.source.file "flask" {
+  targets    = local.file_match.flask.targets
+  forward_to = [loki.write.local.receiver]
+}
+
+// Sends them to Loki.
+loki.write "local" {
+  endpoint {
+    url = "http://loki:3100/loki/api/v1/push"
+  }
+}
