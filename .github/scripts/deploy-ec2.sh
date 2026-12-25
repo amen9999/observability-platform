@@ -188,7 +188,7 @@ fi
 
 if [ "$FIRST_STACK_SETUP" = true ]; then
   if ! docker compose --env-file .env pull \
-    grafana prometheus node-exporter loki promtail alertmanager; then
+    grafana prometheus node-exporter loki alloy alertmanager; then
     echo "ERROR: failed to pull one or more monitoring service images."
     exit 1
   fi
@@ -197,7 +197,7 @@ if [ "$FIRST_STACK_SETUP" = true ]; then
     rollback_flask || true
     exit 1
   fi
-  for service in grafana prometheus node-exporter loki promtail alertmanager; do
+  for service in grafana prometheus node-exporter loki alloy alertmanager; do
     service_container="$(docker compose --env-file .env ps --all -q "$service" | head -n 1)"
     if [ -z "$service_container" ] ||
       [ "$(docker inspect --format '{{.State.Status}}' "$service_container" 2>/dev/null || true)" != running ]; then

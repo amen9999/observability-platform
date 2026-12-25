@@ -24,7 +24,7 @@ jobs:
       - name: Validate Docker Compose
         run: docker compose config --quiet
 
-      - name: Validate Prometheus configuration and rules
+      - name: Validate Prometheus configuration and test the alert rules
         run: |
           docker run --rm \
             --volume "$PWD/prometheus:/etc/prometheus:ro" \
@@ -36,6 +36,16 @@ jobs:
             --entrypoint /bin/promtool \
             prom/prometheus:v2.55.1 \
             check rules /etc/prometheus/alert_rules.yml
+          docker run --rm \
+            --volume "$PWD/prometheus:/etc/prometheus:ro" \
+            --entrypoint /bin/promtool \
+            prom/prometheus:v2.55.1 \
+            test rules /etc/prometheus/alert_rules_test.yml
+
+      - name: Validate Alloy configuration
+        run: |
+          docker compose run --rm --no-deps alloy \
+            validate /etc/alloy/config.alloy
 
       - name: Validate rendered Alertmanager configuration
         run: |
@@ -72,15 +82,11 @@ jobs:
         with:
           python-version: "3.11"
 
-      - name: Run existing Python tests
+      - name: Test the Flask application
+        working-directory: app
         run: |
-          if find . -type f -name 'test_*.py' \
-            -not -path './.git/*' -print -quit | grep -q .; then
-            python -m pip install --requirement app/requirements.txt
-            python -m unittest discover --verbose
-          else
-            echo "No Python unittest files found; skipping."
-          fi
+          python -m pip install --requirement requirements.txt
+          python -m unittest --verbose test_app
 
   deploy:
     if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'

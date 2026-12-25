@@ -102,6 +102,12 @@ services:
   node-exporter:
     image: prom/node-exporter
     container_name: node-exporter
+    # Reads the disks of the host, not those of the container
+    command:
+      - --path.rootfs=/host
+    pid: host
+    volumes:
+      - /:/host:ro
     ports:
       - "9100:9100"
     restart: unless-stopped
@@ -117,15 +123,17 @@ services:
     command: -config.file=/etc/loki/config.yml
     restart: unless-stopped
 
-  promtail:
-    image: grafana/promtail:2.9.8
-    container_name: promtail
+  alloy:
+    image: grafana/alloy:v1.23.0
+    container_name: alloy
     volumes:
-      - ./promtail/config.yml:/etc/promtail/config.yml
-      - ./app/logs:/var/log/flask
-      - promtail-positions:/var/lib/promtail
+      - ./alloy/config.alloy:/etc/alloy/config.alloy:ro
+      - ./app/logs:/var/log/flask:ro
+      - alloy-data:/var/lib/alloy/data
     command:
-      - -config.file=/etc/promtail/config.yml
+      - run
+      - --storage.path=/var/lib/alloy/data
+      - /etc/alloy/config.alloy
     restart: unless-stopped
 
   flask-app:
@@ -150,7 +158,7 @@ services:
 
 volumes:
   alertmanager-data:
+  alloy-data:
   grafana-data:
   loki-data:
   prometheus-data:
-  promtail-positions:
