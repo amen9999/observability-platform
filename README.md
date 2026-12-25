@@ -6,7 +6,7 @@
 ![Docker Compose](https://img.shields.io/badge/Docker_Compose-2496ED?logo=docker&logoColor=white)
 
 Metrics, logs and email alerts for a Flask application and its host, in one Docker Compose stack.
-GitHub Actions deploys the application to Amazon EC2 on every push to `main`.
+GitHub Actions checks every push and deploys the application to Amazon EC2 on demand.
 
 - **Metrics:** Prometheus collects the application metrics, and the CPU and memory of the host.
 - **Logs:** Promtail sends the application logs to Loki.
@@ -76,6 +76,8 @@ Stop the platform with `docker compose down`.
 | `NodeExporterDown` | warning | Node Exporter has been unreachable for 1 minute |
 
 ## Deployment
+
+Every push runs the checks. To deploy, open **Actions → CI → Run workflow** on `main`:
 
 1. Check the Compose file, the Prometheus configuration and rules, and the Alertmanager configuration.
 2. Build the Flask image and push it to Amazon ECR, tagged with the commit SHA.
